@@ -1,0 +1,7 @@
+.build/
+DerivedData/
+*.xcodeproj/
+App/Channels.json
+*.xcresult/
+*.ipa
+.swiftpm/
