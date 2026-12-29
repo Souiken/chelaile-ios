@@ -28,7 +28,7 @@ actor Catalog {
     }
     func load(_ source: Source, _ city: City) async throws -> [Line] {
         let key = source.namespace + city.id
-        if let (lines,true) = cached(key) { return lines }
+        if let (lines, fresh) = cached(key), fresh { return lines }
         if let task = pending[key] { return try await task.value }
         let task = Task { try await source.lines(city) }
         pending[key] = task
@@ -47,7 +47,7 @@ actor Catalog {
     }
 }
 
-@MainActor final class Store: NSObject, ObservableObject, CLLocationManagerDelegate {
+@MainActor final class Store: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     @Published var city: City?
     @Published var cities = [City]()
     @Published var point: Point?

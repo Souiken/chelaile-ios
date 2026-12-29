@@ -184,7 +184,7 @@ struct Search: View {
             guard let city = store.city else { return }
             loading = true
             let source = store.source
-            if let (old,false) = await Catalog.shared.cached(source.namespace + city.id), !Task.isCancelled {
+            if let (old, fresh) = await Catalog.shared.cached(source.namespace + city.id), !fresh, !Task.isCancelled {
                 lines = old
                 message = "正在显示过期缓存"
             }
