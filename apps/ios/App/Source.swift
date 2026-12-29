@@ -10,10 +10,23 @@ struct Profile: Codable {
 }
 struct Configuration: Codable {
     let app, web, city, directory: Profile
+    // Protocol profiles from the interoperability specification. No user data.
+    static let standard = Configuration(
+        app: Profile(s:"android", v:"7.6.8", vc:"436", src:"android"),
+        web: Profile(s:"h5", v:"9.1.2", vc:"1", src:"wechat_shaoguan"),
+        city: Profile(s:"android", v:"3.80.0", vc:"", src:"webapp_default"),
+        directory: Profile(s:"android", v:"7.6.8", vc:"436", src:"webapp_default")
+    )
+
     static var installed: Configuration? {
+        #if TRANSIT_DEMO
+        return nil
+        #else
+        if ProcessInfo.processInfo.arguments.contains("-TransitDemo") { return nil }
         guard let url = Bundle.main.url(forResource: "Channels", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Configuration.self, from: data)
+              let data = try? Data(contentsOf: url) else { return standard }
+        return (try? JSONDecoder().decode(Configuration.self, from: data)) ?? standard
+        #endif
     }
 }
 

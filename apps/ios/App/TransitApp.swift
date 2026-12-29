@@ -12,11 +12,22 @@ import SwiftData
                 NavigationStack { Favorites() }.tabItem { Label("收藏", systemImage:"star.fill") }
                 NavigationStack { Preferences() }.tabItem { Label("设置", systemImage:"gearshape") }
             }
+            .transitTabBar()
             .sheet(isPresented: $store.chooser) { Cities() }
             .environmentObject(store)
             .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         }
         .modelContainer(for: Saved.self)
+    }
+}
+
+private extension View {
+    @ViewBuilder func transitTabBar() -> some View {
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
     }
 }
 
@@ -64,7 +75,10 @@ struct CityButton: View {
     @EnvironmentObject var store: Store
     var body: some View {
         Button { store.chooser = true } label: {
-            Label(store.city?.name ?? "手动选城", systemImage:"building.2")
+            HStack(spacing: 4) {
+                Text(store.city?.name ?? "手动选城")
+                Image(systemName:"chevron.down").font(.caption.bold())
+            }
         }
     }
 }
@@ -112,7 +126,7 @@ struct Nearby: View {
                     if store.approximate && store.point != nil { Text("正在使用大致位置") }
                     if !store.note.isEmpty { Text(store.note) }
                 } footer: {
-                    if store.point == nil { Text("定位用于查找附近站台。也可以手动选城后在搜索页查线路。") }
+                    if store.point == nil { Text("使用定位会将坐标发送给车来了以匹配城市和附近站台。也可手动选城，在搜索页查线路。") }
                 }
             }
             if !message.isEmpty { Button(message + " · 重试") { retry = UUID() } }
@@ -125,7 +139,9 @@ struct Nearby: View {
                     let board = boards[index]
                     Section {
                         ForEach(board.rows.indices, id: \.self) { i in
-                            TripRow(trip:board.rows[i].0, eta:message.isEmpty ? board.rows[i].1 : "实时不可用")
+                            let trip = board.rows[i].0
+                            TripRow(trip:trip, eta:message.isEmpty ? board.rows[i].1 : "实时不可用")
+                                .accessibilityIdentifier("nearby.\(trip.id)")
                         }
                     } header: {
                         HStack {
@@ -227,14 +243,16 @@ struct Favorites: View {
             ForEach(keys,id:\.self) { key in
                 Section(groups[key]?.first?.city.name ?? "") {
                     ForEach(groups[key] ?? []) { trip in
-                        TripRow(trip:trip).swipeActions {
-                            Button("移除",role:.destructive) {
-                                if let item = saved.first(where: { $0.key == namespace + ":" + trip.id }) {
-                                    removed = trip
-                                    context.delete(item)
+                        TripRow(trip:trip)
+                            .accessibilityIdentifier("favorite.\(trip.id)")
+                            .swipeActions {
+                                Button("移除",role:.destructive) {
+                                    if let item = saved.first(where: { $0.key == namespace + ":" + trip.id }) {
+                                        removed = trip
+                                        context.delete(item)
+                                    }
                                 }
                             }
-                        }
                     }
                 }
             }

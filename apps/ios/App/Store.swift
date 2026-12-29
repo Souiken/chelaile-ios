@@ -153,7 +153,10 @@ actor Catalog {
                 try Task.checkCancellation()
                 let name = try await Source(config: config, point: p, anonymous: anonymous).locate()
                 try Task.checkCancellation()
-                let matches = cities.filter { $0.name == name }
+                let exact = cities.filter { $0.name == name }
+                let matches = exact.isEmpty ? cities.filter {
+                    $0.name + "市" == name || $0.name == name + "市"
+                } : exact
                 guard matches.count == 1, let match = matches.first else {
                     locating = false
                     note = "无法匹配城市，请手动选择"

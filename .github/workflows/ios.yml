@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       online:
-        description: Build with approved channel profiles
+        description: Build with live bus data
         type: boolean
-        default: false
+        default: true
   push:
     paths: ['apps/ios/**', '.github/workflows/ios.yml']
   pull_request:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test --package-path apps/ios
   iphone:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 35
     defaults:
       run:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure optional service profiles
-        if: inputs.online == true
+        if: vars.TRANSIT_CHANNELS != '' && (github.event_name != 'workflow_dispatch' || inputs.online)
         env:
           CHANNELS: ${{ vars.TRANSIT_CHANNELS }}
         run: |
@@ -44,12 +44,18 @@ jobs:
       - name: Generate Xcode project
         run: |
           xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate
       - name: Compile unsigned device package
         run: |
           set -o pipefail
-          xcodebuild -project Transit.xcodeproj -scheme Transit -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/device.log"
+          flags=()
+          if [[ "${{ github.event_name }}" == workflow_dispatch && "${{ inputs.online }}" == false ]]; then
+            flags+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=TRANSIT_DEMO")
+          fi
+          xcodebuild -project Transit.xcodeproj -scheme Transit -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO "${flags[@]}" build 2>&1 | tee "$RUNNER_TEMP/device.log"
           mkdir Payload
           cp -R DerivedData/Build/Products/Release-iphoneos/Transit.app Payload/
           ditto -c -k --keepParent Payload Transit-unsigned.ipa
@@ -70,11 +76,16 @@ jobs:
           name: Transit-unsigned
           path: apps/ios/Transit-unsigned.ipa
           if-no-files-found: error
+      - name: Check Tianjin service separately
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.online)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          swiftc Sources/TransitCore/Transit.swift App/Source.swift Checks/Live.swift -o "$RUNNER_TEMP/check-live"
+          "$RUNNER_TEMP/check-live"
       - name: Run on iPhone simulator
         run: |
-          rm -f App/Channels.json
-          xcodegen generate
-          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in json.load(sys.stdin)["devices"].items() if "iOS" in runtime for d in devices if d["name"].startswith("iPhone")))')
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in json.load(sys.stdin)["devices"].items() if "iOS-26-" in runtime for d in devices if d["name"].startswith("iPhone")))')
           xcodebuild -project Transit.xcodeproj -scheme Transit -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO -resultBundlePath Results.xcresult test
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('apps/ios/Results.xcresult/**') != ''

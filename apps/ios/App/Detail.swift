@@ -18,6 +18,7 @@ struct Detail: View {
     @State private var visible = false
     @State private var options = [Line]()
     @State private var showingOptions = false
+    @State private var saveFailed = false
     @State private var reversing = false
     @State private var reverseNote = ""
     @State private var previousName: String?
@@ -62,6 +63,9 @@ struct Detail: View {
         .navigationTitle(trip.line.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { favorite }
+        .alert("无法保存收藏更改", isPresented: $saveFailed) {
+            Button("好", role: .cancel) {}
+        }
         .confirmationDialog("选择方向",isPresented:$showingOptions) {
             ForEach(options) { line in Button(line.from + " → " + line.to) { change(line) } }
         }
@@ -102,6 +106,11 @@ struct Detail: View {
         return Button {
             if let item { context.delete(item) }
             else { context.insert(Saved(trip,namespace:namespace)) }
+            do { try context.save() }
+            catch {
+                context.rollback()
+                saveFailed = true
+            }
         } label: {
             Label(item == nil ? "添加收藏" : "取消收藏",systemImage:item == nil ? "star" : "star.fill")
         }
